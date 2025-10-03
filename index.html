@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bengali Prayer Times</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #26a69a;
+            --primary-glow: rgba(38, 166, 154, 0.6);
+            --text-light: #ffffff;
+            --text-dark: #333333;
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --border-color: rgba(255, 255, 255, 0.2);
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            font-family: 'Hind Siliguri', sans-serif;
+            margin: 0;
+            color: var(--text-light);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            position: relative;
+            overflow: hidden;
+        }
+        #background-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            transition: background 1.5s ease-in-out;
+            background: linear-gradient(170deg, #1D2B64 0%, #372f4b 100%); /* Default background */
+        }
+        .container {
+            width: 100%;
+            max-width: 420px;
+            height: 100vh;
+            background-color: transparent;
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+        }
+        @media (min-width: 430px) {
+            .container {
+                max-height: 90vh;
+                border-radius: 24px;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+                border: 1px solid var(--border-color);
+                overflow: hidden;
+            }
+        }
+
+        /* --- Screens --- */
+        #auth-screen, #main-app-screen, #qibla-screen {
+            display: none;
+            flex-direction: column;
+            flex-grow: 1;
+            width: 100%;
+        }
+        .screen-content {
+            padding: 25px;
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+
+        /* --- Auth Screen --- */
+        #auth-screen {
+            justify-content: center;
+            background: rgba(0,0,0,0.2);
+        }
+        .auth-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .auth-form h2 {
+            text-align: center;
+            color: var(--text-light);
+            text-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            margin-bottom: 10px;
+        }
+        .auth-form input {
+            padding: 14px 18px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            font-size: 16px;
+            font-family: 'Hind Siliguri', sans-serif;
+            background: var(--glass-bg);
+            color: var(--text-light);
+            transition: all 0.3s;
+        }
+        .auth-form input::placeholder { color: rgba(255,255,255,0.7); }
+        .auth-form input:focus {
+            background: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 15px var(--primary-glow);
+            outline: none;
+        }
+        .auth-form button {
+            padding: 14px;
+            background-color: var(--primary-color);
+            color: var(--text-light);
+            border: none;
+            border-radius: 12px;
+            font-size: 17px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .auth-form button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px var(--primary-glow);
+        }
+        .toggle-auth {
+            text-align: center;
+            margin-top: 15px;
+            color: var(--text-light);
+            cursor: pointer;
+            font-weight: 500;
+            opacity: 0.8;
+        }
+
+        /* --- Main App Screen --- */
+        #main-app-screen { display: flex; }
+        .header {
+            padding: 20px;
+            text-align: center;
+            background: var(--glass-bg);
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 { margin: 0; font-size: 24px; font-weight: 600; }
+        .date-display {
+            text-align: center;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: 500;
+            background: rgba(0,0,0,0.15);
+        }
+        .prayer-times-list { list-style: none; padding: 0 20px; margin: 0; }
+        .prayer-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            margin: 12px 0;
+            border-radius: 15px;
+            background: var(--glass-bg);
+            border: 1px solid var(--border-color);
+            transition: all 0.4s ease-in-out;
+        }
+        .prayer-item.highlighted {
+            background: linear-gradient(135deg, var(--primary-color), #2bbbad);
+            color: var(--text-light);
+            transform: scale(1.05);
+            box-shadow: 0 0 25px var(--primary-glow);
+            border-color: rgba(255,255,255,0.5);
+        }
+        .prayer-name { font-weight: 600; font-size: 18px; }
+        .prayer-time { font-size: 18px; font-weight: 500; }
+        .countdown {
+            font-size: 14px;
+            text-align: right;
+            opacity: 0.9;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 5px;
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 5px;
+            margin-top: 8px;
+            overflow: hidden;
+        }
+        .progress {
+            width: 0%;
+            height: 100%;
+            background-color: var(--text-light);
+            border-radius: 5px;
+            transition: width 1s linear;
+        }
+
+        /* --- Qibla Screen --- */
+        #qibla-screen {
+             align-items: center;
+             justify-content: center;
+             text-align: center;
+             padding: 20px;
+        }
+        #permission-button {
+            padding: 14px 28px;
+            background-color: var(--primary-color);
+            color: var(--text-light);
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: 600;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .compass {
+            width: 280px;
+            height: 280px;
+            border-radius: 50%;
+            background: url('https://i.imgur.com/J5SAQz6.png') no-repeat center center;
+            background-size: contain;
+            position: relative;
+            display: none;
+            filter: drop-shadow(0 0 15px rgba(0,0,0,0.5));
+        }
+        .needle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 220px;
+            height: 220px;
+            transform-origin: center;
+            transition: transform 0.5s ease-out;
+            background: url('https://i.imgur.com/ANe7Sny.png') no-repeat center center;
+            background-size: contain;
+        }
+        #qibla-message { font-size: 16px; font-weight: 500; color: #ffcdd2; margin-top: 20px;}
+
+        /* --- Bottom Navigation --- */
+        .bottom-nav {
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0;
+            background: var(--glass-bg);
+            border-top: 1px solid var(--border-color);
+            margin-top: auto;
+        }
+        .nav-item {
+            cursor: pointer;
+            padding: 8px 15px;
+            border-radius: 12px;
+            transition: all 0.3s;
+            text-align: center;
+            font-weight: 500;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            color: rgba(255,255,255,0.7);
+        }
+        .nav-item .material-symbols-outlined { font-size: 26px; }
+        .nav-item .nav-text { font-size: 12px; }
+        .nav-item.active {
+            color: var(--text-light);
+            transform: translateY(-5px);
+        }
+        .nav-item.active .material-symbols-outlined {
+             color: var(--primary-color);
+             text-shadow: 0 0 10px var(--primary-glow);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="background-overlay"></div>
+    <div class="container">
+        <!-- Screen 1: Authentication -->
+        <div id="auth-screen">
+             <div class="screen-content">
+                <div id="signup-form-container" class="auth-form">
+                    <h2>নতুন একাউন্ট</h2>
+                    <input type="text" id="signup-name" placeholder="নাম">
+                    <input type="email" id="signup-email" placeholder="ইমেইল">
+                    <input type="password" id="signup-password" placeholder="পাসওয়ার্ড">
+                    <button id="signup-button">সাইন আপ করুন</button>
+                    <p class="toggle-auth" onclick="toggleAuthForms()">ইতিমধ্যে একাউন্ট আছে? লগইন করুন</p>
+                </div>
+
+                <div id="login-form-container" class="auth-form" style="display: none;">
+                    <h2>লগইন করুন</h2>
+                    <input type="email" id="login-email" placeholder="ইমেইল">
+                    <input type="password" id="login-password" placeholder="পাসওয়ার্ড">
+                    <button id="login-button">লগইন করুন</button>
+                    <p class="toggle-auth" onclick="toggleAuthForms()">নতুন একাউন্ট তৈরি করুন</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Screen 2: Main Application -->
+        <div id="main-app-screen">
+            <div style="display: flex; flex-direction: column; width: 100%;">
+                <header class="header"><h1>নামাজের সময়সূচি</h1></header>
+                <div class="date-display" id="date-display-el"></div>
+                <div class="screen-content">
+                    <ul class="prayer-times-list" id="prayer-times-list-el"></ul>
+                </div>
+                <nav class="bottom-nav">
+                    <div class="nav-item active" data-screen="main-app-screen">
+                        <span class="material-symbols-outlined">schedule</span>
+                        <span class="nav-text">সময়সূচি</span>
+                    </div>
+                    <div class="nav-item" data-screen="qibla-screen">
+                        <span class="material-symbols-outlined">explore</span>
+                        <span class="nav-text">কিবলা</span>
+                    </div>
+                    <div class="nav-item" id="logout-button">
+                        <span class="material-symbols-outlined">logout</span>
+                        <span class="nav-text">লগআউট</span>
+                    </div>
+                </nav>
+            </div>
+        </div>
+        
+        <!-- Screen 3: Qibla Compass -->
+        <div id="qibla-screen">
+             <div id="qibla-container">
+                <button id="permission-button">কম্পাস চালু করুন</button>
+                <div class="compass" id="compass-ui"><div class="needle" id="needle-el"></div></div>
+                <p id="qibla-message"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Firebase Configuration (REPLACE with your project's config) ---
+        const firebaseConfig = {
+  apiKey: "AIzaSyC02_7GFACYFLoAw7TInRtZOAsxXtB-TzY",
+  authDomain: "namaz-time-afa4c.firebaseapp.com",
+  databaseURL: "https://namaz-time-afa4c-default-rtdb.firebaseio.com",
+  projectId: "namaz-time-afa4c",
+  storageBucket: "namaz-time-afa4c.firebasestorage.app",
+  messagingSenderId: "1031894466737",
+  appId: "1:1031894466737:web:acc261c9869d034c2ee290"
+};
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        const screens = { auth: document.getElementById('auth-screen'), main: document.getElementById('main-app-screen'), qibla: document.getElementById('qibla-screen') };
+        const signupForm = document.getElementById('signup-form-container'), loginForm = document.getElementById('login-form-container');
+        const dateDisplayEl = document.getElementById('date-display-el'), prayerListEl = document.getElementById('prayer-times-list-el');
+        const signupButton = document.getElementById('signup-button'), loginButton = document.getElementById('login-button'), logoutButton = document.getElementById('logout-button');
+        const permissionButton = document.getElementById('permission-button'), compassUI = document.getElementById('compass-ui'), needleEl = document.getElementById('needle-el'), qiblaMessage = document.getElementById('qibla-message');
+        const backgroundOverlay = document.getElementById('background-overlay');
+        const QIBLA_DIRECTION = 269;
+        let prayerTimesInterval;
+
+        function showScreen(screenName) {
+            Object.values(screens).forEach(s => s.style.display = 'none');
+            screens[screenName].style.display = 'flex';
+        }
+        function toggleAuthForms() {
+            signupForm.style.display = signupForm.style.display === 'none' ? 'flex' : 'none';
+            loginForm.style.display = loginForm.style.display === 'none' ? 'flex' : 'none';
+        }
+        function formatToYYYYMMDD(date) {
+            return date.toISOString().split('T')[0];
+        }
+
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                showScreen('main');
+                fetchAndDisplayPrayerTimes();
+                if(prayerTimesInterval) clearInterval(prayerTimesInterval);
+                prayerTimesInterval = setInterval(updateHighlightedPrayer, 1000);
+            } else {
+                showScreen('auth');
+                if (prayerTimesInterval) clearInterval(prayerTimesInterval);
+                backgroundOverlay.style.background = 'linear-gradient(170deg, #1D2B64 0%, #372f4b 100%)';
+            }
+        });
+
+        signupButton.addEventListener('click', () => {
+            const name = document.getElementById('signup-name').value;
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+            auth.createUserWithEmailAndPassword(email, password)
+                .then(cred => cred.user.updateProfile({ displayName: name }))
+                .catch(err => alert(err.message));
+        });
+        loginButton.addEventListener('click', () => {
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            auth.signInWithEmailAndPassword(email, password).catch(err => alert(err.message));
+        });
+        logoutButton.addEventListener('click', () => auth.signOut());
+
+        function fetchAndDisplayPrayerTimes() {
+            const today = new Date();
+            const formattedDate = formatToYYYYMMDD(today);
+            dateDisplayEl.textContent = today.toLocaleDateString('bn-BD', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            
+            db.collection('prayer_times').doc(formattedDate).get().then(doc => {
+                if (doc.exists) {
+                    const prayerTimes = doc.data();
+                    // Sunrise is needed for dynamic background, assuming it exists in data.
+                    if(!prayerTimes.sunrise) prayerTimes.sunrise = "06:00"; // Fallback
+                    const prayerOrder = ['fajr', 'sunrise', 'zohar', 'asr', 'maghrib', 'isha'];
+                    const prayerNamesBN = {
+                        fajr: 'ফজর', sunrise: 'সূর্যোদয়', zohar: 'যোহর',
+                        asr: 'আসর', maghrib: 'মাগরিব', isha: 'ইশা'
+                    };
+                    
+                    prayerListEl.innerHTML = prayerOrder.map(prayer => `
+                        <li class="prayer-item" id="prayer-${prayer}" data-time="${prayerTimes[prayer]}">
+                            <div>
+                                <p class="prayer-name">${prayerNamesBN[prayer]}</p>
+                                <div class="countdown" style="display:none;"></div>
+                                <div class="progress-bar" style="display:none;"><div class="progress"></div></div>
+                            </div>
+                            <p class="prayer-time">${prayerTimes[prayer]}</p>
+                        </li>
+                    `).join('');
+                    updateHighlightedPrayer();
+                    updateDynamicBackground(prayerTimes);
+                } else {
+                    prayerListEl.innerHTML = '<li class="prayer-item">আজকের জন্য কোনো সময়সূচি পাওয়া যায়নি।</li>';
+                }
+            }).catch(err => {
+                console.error("Error fetching prayer times:", err);
+                prayerListEl.innerHTML = '<li class="prayer-item">সময়সূচি আনতে সমস্যা হয়েছে।</li>';
+            });
+        }
+        
+        function timeStringToDate(timeStr) {
+            if (!timeStr) return null;
+            const [hours, minutes] = timeStr.split(':');
+            const date = new Date();
+            date.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+            return date;
+        }
+
+        function updateHighlightedPrayer() {
+            const now = new Date();
+            const prayerItems = document.querySelectorAll('.prayer-item');
+            let nextPrayerIndex = -1;
+
+            const prayerTimesToday = Array.from(prayerItems).map((item, index) => ({
+                element: item,
+                time: timeStringToDate(item.dataset.time),
+                index: index
+            })).filter(p => p.time !== null);
+            
+            prayerTimesToday.sort((a, b) => a.time - b.time);
+
+            nextPrayerIndex = prayerTimesToday.findIndex(p => now < p.time);
+            
+            if (nextPrayerIndex === -1 && prayerTimesToday.length > 0) {
+                 nextPrayerIndex = 0;
+            }
+            
+            prayerItems.forEach(item => item.classList.remove('highlighted'));
+
+            if (nextPrayerIndex !== -1) {
+                const currentHighlight = prayerTimesToday[nextPrayerIndex];
+                currentHighlight.element.classList.add('highlighted');
+                
+                const countdownEl = currentHighlight.element.querySelector('.countdown');
+                const progressBarEl = currentHighlight.element.querySelector('.progress-bar');
+                const progressEl = currentHighlight.element.querySelector('.progress');
+
+                if(countdownEl) countdownEl.style.display = 'block';
+                if(progressBarEl) progressBarEl.style.display = 'block';
+                
+                const nextPrayerTime = new Date(currentHighlight.time);
+                if (nextPrayerIndex === 0 && now > nextPrayerTime) {
+                    nextPrayerTime.setDate(nextPrayerTime.getDate() + 1);
+                }
+                const diffMs = nextPrayerTime - now;
+                const diffHrs = Math.floor(diffMs / 3600000);
+                const diffMins = Math.floor((diffMs % 3600000) / 60000);
+                const diffSecs = Math.floor((diffMs % 60000) / 1000);
+                if(countdownEl) countdownEl.textContent = `বাকি: ${diffHrs}ঘ ${diffMins}মি ${diffSecs}সে`;
+                
+                let prevPrayerTime;
+                if (nextPrayerIndex === 0) {
+                    prevPrayerTime = new Date(prayerTimesToday[prayerTimesToday.length - 1].time);
+                    prevPrayerTime.setDate(prevPrayerTime.getDate() - 1);
+                } else {
+                     prevPrayerTime = prayerTimesToday[nextPrayerIndex - 1].time;
+                }
+                const totalDuration = nextPrayerTime - prevPrayerTime;
+                const elapsedDuration = now - prevPrayerTime;
+                const progressPercentage = Math.min(100, (elapsedDuration / totalDuration) * 100);
+                if(progressEl) progressEl.style.width = `${progressPercentage}%`;
+            }
+        }
+
+        function updateDynamicBackground(prayerTimes) {
+            const themes = {
+                fajr: 'linear-gradient(170deg, #06102a 0%, #3e486b 100%)',
+                sunrise: 'linear-gradient(170deg, #3a557a 0%, #e0936a 100%)',
+                zohar: 'linear-gradient(170deg, #0077be 0%, #89cff0 100%)',
+                asr: 'linear-gradient(170deg, #d2691e 0%, #f4a261 100%)',
+                maghrib: 'linear-gradient(170deg, #483d8b 0%, #c86b85 100%)',
+                isha: 'linear-gradient(170deg, #1C1C3A 0%, #372f4b 100%)'
+            };
+            const now = new Date();
+            const fajrTime = timeStringToDate(prayerTimes.fajr);
+            const sunriseTime = timeStringToDate(prayerTimes.sunrise);
+            const zoharTime = timeStringToDate(prayerTimes.zohar);
+            const asrTime = timeStringToDate(prayerTimes.asr);
+            const maghribTime = timeStringToDate(prayerTimes.maghrib);
+            const ishaTime = timeStringToDate(prayerTimes.isha);
+
+            let currentTheme = themes.isha; // Default to night
+            if (now >= fajrTime && now < sunriseTime) currentTheme = themes.fajr;
+            else if (now >= sunriseTime && now < zoharTime) currentTheme = themes.sunrise;
+            else if (now >= zoharTime && now < asrTime) currentTheme = themes.zohar;
+            else if (now >= asrTime && now < maghribTime) currentTheme = themes.asr;
+            else if (now >= maghribTime && now < ishaTime) currentTheme = themes.maghrib;
+
+            backgroundOverlay.style.background = currentTheme;
+        }
+        
+        const navItems = document.querySelectorAll('.nav-item');
+        navItems.forEach(item => {
+            if (item.id === 'logout-button') return;
+            item.addEventListener('click', () => {
+                navItems.forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                const screenToShow = item.dataset.screen === 'main-app-screen' ? 'main' : 'qibla';
+                showScreen(screenToShow);
+            });
+        });
+
+        permissionButton.addEventListener('click', () => {
+            qiblaMessage.textContent = '';
+            const handleOrientation = event => {
+                const heading = event.webkitCompassHeading || event.alpha;
+                if (heading === null || heading === undefined) {
+                    displayQiblaError();
+                    window.removeEventListener('deviceorientation', handleOrientation);
+                    return;
+                }
+                const rotation = 360 - heading + QIBLA_DIRECTION;
+                needleEl.style.transform = `translate(-50%, -50%) rotate(${rotation}deg)`;
+            };
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission().then(state => {
+                    if (state === 'granted') {
+                        window.addEventListener('deviceorientation', handleOrientation);
+                        permissionButton.style.display = 'none';
+                        compassUI.style.display = 'block';
+                    } else { displayQiblaError(); }
+                }).catch(() => displayQiblaError());
+            } else {
+                window.addEventListener('deviceorientation', handleOrientation);
+                permissionButton.style.display = 'none';
+                compassUI.style.display = 'block';
+            }
+        });
+        function displayQiblaError() {
+            permissionButton.style.display = 'none';
+            compassUI.style.display = 'none';
+            qiblaMessage.textContent = "দুঃখিত, আপনার ডিভাইসে কম্পাস সাপোর্ট করে না অথবা পারমিশন দেওয়া হয়নি।";
+        }
+    </script>
+</body>
+</html>
